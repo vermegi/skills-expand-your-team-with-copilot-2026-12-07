@@ -14,6 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const categoryFilters = document.querySelectorAll(".category-filter");
   const dayFilters = document.querySelectorAll(".day-filter");
   const timeFilters = document.querySelectorAll(".time-filter");
+  const groupBy = document.getElementById("group-by");
 
   // Authentication elements
   const loginButton = document.getElementById("login-button");
@@ -470,14 +471,32 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // Display filtered activities
-    Object.entries(filteredActivities).forEach(([name, details]) => {
-      renderActivityCard(name, details);
-    });
+    if (groupBy.value === "category") {
+      Object.entries(activityTypes).forEach(([type, typeInfo]) => {
+        const groupActivities = Object.entries(filteredActivities).filter(
+          ([name, details]) => getActivityType(name, details.description) === type
+        );
+        if (groupActivities.length === 0) return;
+
+        const group = document.createElement("div");
+        group.className = "activity-group";
+        const heading = document.createElement("h3");
+        heading.textContent = typeInfo.label;
+        const cards = document.createElement("div");
+        cards.className = "activity-group-cards";
+        group.append(heading, cards);
+        activitiesList.appendChild(group);
+        groupActivities.forEach(([name, details]) => renderActivityCard(name, details, cards));
+      });
+    } else {
+      Object.entries(filteredActivities).forEach(([name, details]) => {
+        renderActivityCard(name, details, activitiesList);
+      });
+    }
   }
 
   // Function to render a single activity card
-  function renderActivityCard(name, details) {
+  function renderActivityCard(name, details, container) {
     const activityCard = document.createElement("div");
     activityCard.className = "activity-card";
 
@@ -591,10 +610,12 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    activitiesList.appendChild(activityCard);
+    container.appendChild(activityCard);
   }
 
   // Event listeners for search and filter
+  groupBy.addEventListener("change", displayFilteredActivities);
+
   searchInput.addEventListener("input", (event) => {
     searchQuery = event.target.value;
     displayFilteredActivities();
