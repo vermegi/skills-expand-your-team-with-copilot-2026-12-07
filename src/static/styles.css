@@ -190,6 +190,74 @@ section h3 {
   justify-content: center;
 }
 
+.activity-card.shared-activity {
+  border: 2px solid var(--primary-light);
+  background-color: #f3f2ff;
+}
+
+#shared-activity-notice {
+  padding: 10px;
+  margin-bottom: 12px;
+  background-color: var(--info-light);
+  color: var(--info);
+  border-radius: 4px;
+}
+
+.activity-sharing {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.share-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-buttons a,
+.share-buttons button {
+  padding: 6px 10px;
+  border-radius: 4px;
+  background-color: var(--primary);
+  color: white;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.share-buttons a:hover,
+.share-buttons button:hover {
+  background-color: var(--primary-light);
+}
+
+.share-buttons a:focus-visible,
+.share-buttons button:focus-visible,
+.share-link-fallback input:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+.activity-sharing .share-status {
+  margin: 8px 0 0;
+}
+
+.share-status:empty {
+  display: none;
+}
+
+.share-link-fallback {
+  display: block;
+  margin-top: 8px;
+}
+
+.share-link-fallback input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
 /* Activity Tag */
 .activity-tag {
   position: absolute;

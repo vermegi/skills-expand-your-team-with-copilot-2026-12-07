@@ -40,6 +40,14 @@ document.addEventListener("DOMContentLoaded", () => {
   let searchQuery = "";
   let currentDay = "";
   let currentTimeRange = "";
+  const sharedActivity = new URL(window.location.href).searchParams.get("activity");
+  let revealSharedActivity = sharedActivity !== null;
+
+  function escapeHtml(value) {
+    const text = document.createElement("span");
+    text.textContent = value;
+    return text.innerHTML;
+  }
 
   // Authentication state
   let currentUser = null;
@@ -397,8 +405,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const queryString =
-        queryParams.length > 0 ? `?${queryParams.join("&")}` : "";
+        !revealSharedActivity && queryParams.length > 0
+          ? `?${queryParams.join("&")}`
+          : "";
       const response = await fetch(`/activities${queryString}`);
+      if (!response.ok) {
+        throw new Error("Activities request failed");
+      }
       const activities = await response.json();
 
       // Save the activities data
@@ -406,6 +419,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Apply search and filter, and handle weekend filter in client
       displayFilteredActivities();
+      if (revealSharedActivity) {
+        const notice = document.getElementById("shared-activity-notice");
+        const found = Object.hasOwn(allActivities, sharedActivity);
+        notice.textContent = found
+          ? `Shared activity: ${sharedActivity}`
+          : "This shared activity is no longer available. Browse the activities below.";
+        notice.classList.remove("hidden");
+        activitiesList
+          .querySelector(".shared-activity")
+          ?.scrollIntoView({ block: "center" });
+        revealSharedActivity = false;
+      }
     } catch (error) {
       activitiesList.innerHTML =
         "<p>Failed to load activities. Please try again later.</p>";
@@ -422,6 +447,10 @@ document.addEventListener("DOMContentLoaded", () => {
     let filteredActivities = {};
 
     Object.entries(allActivities).forEach(([name, details]) => {
+      if (revealSharedActivity && name === sharedActivity) {
+        filteredActivities[name] = details;
+        return;
+      }
       const activityType = getActivityType(name, details.description);
 
       // Apply category filter
@@ -480,6 +509,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderActivityCard(name, details) {
     const activityCard = document.createElement("div");
     activityCard.className = "activity-card";
+    if (name === sharedActivity) {
+      activityCard.classList.add("shared-activity");
+    }
+    const safeName = escapeHtml(name).replaceAll('"', "&quot;");
 
     // Calculate spots and capacity
     const totalSpots = details.max_participants;
@@ -525,10 +558,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     activityCard.innerHTML = `
       ${tagHtml}
-      <h4>${name}</h4>
-      <p>${details.description}</p>
+      <h4>${safeName}</h4>
+      <p>${escapeHtml(details.description)}</p>
       <p class="tooltip">
-        <strong>Schedule:</strong> ${formattedSchedule}
+        <strong>Schedule:</strong> ${escapeHtml(formattedSchedule)}
         <span class="tooltip-text">Regular meetings at this time throughout the semester</span>
       </p>
       ${capacityIndicator}
@@ -543,7 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
               ${
                 currentUser
                   ? `
-                <span class="delete-participant tooltip" data-activity="${name}" data-email="${email}">
+                <span class="delete-participant tooltip" data-activity="${safeName}" data-email="${email}">
                   ✖
                   <span class="tooltip-text">Unregister this student</span>
                 </span>
@@ -560,7 +593,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ${
           currentUser
             ? `
-          <button class="register-button" data-activity="${name}" ${
+          <button class="register-button" data-activity="${safeName}" ${
                 isFull ? "disabled" : ""
               }>
             ${isFull ? "Activity Full" : "Register Student"}
@@ -591,6 +624,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    addActivitySharingControls(activityCard, name);
     activitiesList.appendChild(activityCard);
   }
 
