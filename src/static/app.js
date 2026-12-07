@@ -1,6 +1,9 @@
 document.addEventListener("DOMContentLoaded", () => {
   // DOM elements
   const activitiesList = document.getElementById("activities-list");
+  const activitiesCalendar = document.getElementById("activities-calendar");
+  const cardViewButton = document.getElementById("card-view-button");
+  const calendarViewButton = document.getElementById("calendar-view-button");
   const messageDiv = document.getElementById("message");
   const registrationModal = document.getElementById("registration-modal");
   const modalActivityName = document.getElementById("modal-activity-name");
@@ -40,6 +43,16 @@ document.addEventListener("DOMContentLoaded", () => {
   let searchQuery = "";
   let currentDay = "";
   let currentTimeRange = "";
+
+  function setView(calendar) {
+    activitiesList.classList.toggle("hidden", calendar);
+    activitiesCalendar.classList.toggle("hidden", !calendar);
+    cardViewButton.setAttribute("aria-pressed", String(!calendar));
+    calendarViewButton.setAttribute("aria-pressed", String(calendar));
+  }
+
+  cardViewButton.addEventListener("click", () => setView(false));
+  calendarViewButton.addEventListener("click", () => setView(true));
 
   // Authentication state
   let currentUser = null;
@@ -257,6 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Show loading skeletons
   function showLoadingSkeletons() {
     activitiesList.innerHTML = "";
+    activitiesCalendar.textContent = "Loading activities...";
 
     // Create more skeleton cards to fill the screen since they're smaller now
     for (let i = 0; i < 9; i++) {
@@ -409,6 +423,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       activitiesList.innerHTML =
         "<p>Failed to load activities. Please try again later.</p>";
+      activitiesCalendar.textContent =
+        "Failed to load activities. Please try again later.";
       console.error("Error fetching activities:", error);
     }
   }
@@ -417,6 +433,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function displayFilteredActivities() {
     // Clear the activities list
     activitiesList.innerHTML = "";
+    activitiesCalendar.innerHTML = "";
 
     // Apply client-side filtering - this handles category filter and search, plus weekend filter
     let filteredActivities = {};
@@ -467,6 +484,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <p>Try adjusting your search or filter criteria</p>
         </div>
       `;
+      activitiesCalendar.innerHTML = activitiesList.innerHTML;
       return;
     }
 
@@ -474,12 +492,146 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.entries(filteredActivities).forEach(([name, details]) => {
       renderActivityCard(name, details);
     });
+    renderCalendar(filteredActivities);
+  }
+
+  function renderCalendar(activities) {
+    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const meetings = days.map(() => []);
+    const unscheduled = [];
+    const parseTime = (time) => {
+      const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time || "");
+      return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+    };
+
+    Object.entries(activities).forEach(([name, details]) => {
+      const schedule = details.schedule_details;
+      const start = parseTime(schedule?.start_time);
+      const activityDays = Array.isArray(schedule?.days)
+        ? days.filter((day) => schedule.days.includes(day))
+        : [];
+      if (start === null || activityDays.length === 0) {
+        unscheduled.push(name);
+        return;
+      }
+
+      const endTime = parseTime(schedule.end_time);
+      const estimated = endTime === null || endTime <= start;
+      const end = estimated ? Math.min(start + 30, 1440) : endTime;
+      activityDays.forEach((day) => {
+        meetings[days.indexOf(day)].push({ name, details, start, end, estimated });
+      });
+    });
+
+    const allMeetings = meetings.flat();
+    if (allMeetings.length) {
+      const firstHour = Math.floor(Math.min(...allMeetings.map((item) => item.start)) / 60);
+      const lastHour = Math.ceil(Math.max(...allMeetings.map((item) => item.end)) / 60);
+      const grid = document.createElement("div");
+      grid.className = "calendar-grid";
+      const heading = document.createElement("div");
+      heading.className = "calendar-heading";
+      heading.appendChild(document.createElement("div"));
+      days.forEach((day) => {
+        const label = document.createElement("strong");
+        label.textContent = day;
+        heading.appendChild(label);
+      });
+      grid.appendChild(heading);
+
+      const body = document.createElement("div");
+      body.className = "calendar-body";
+      body.style.height = `${(lastHour - firstHour) * 60}px`;
+      const timeColumn = document.createElement("div");
+      timeColumn.className = "calendar-times";
+      for (let hour = firstHour; hour < lastHour; hour++) {
+        const label = document.createElement("div");
+        label.textContent = `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+        timeColumn.appendChild(label);
+      }
+      body.appendChild(timeColumn);
+
+      meetings.forEach((dayMeetings) => {
+        const column = document.createElement("div");
+        column.className = "calendar-day";
+        dayMeetings.sort((a, b) => a.start - b.start || a.end - b.end);
+        let group = [];
+        let groupEnd = 0;
+        const renderGroup = () => {
+          const laneEnds = [];
+          group.forEach((meeting) => {
+            let lane = laneEnds.findIndex((end) => end <= meeting.start);
+            if (lane === -1) lane = laneEnds.length;
+            laneEnds[lane] = meeting.end;
+            meeting.lane = lane;
+          });
+          group.forEach((meeting) => {
+            const entry = document.createElement("button");
+            entry.type = "button";
+            entry.className = "calendar-entry";
+            entry.style.top = `${meeting.start - firstHour * 60}px`;
+            entry.style.height = `${meeting.end - meeting.start}px`;
+            entry.style.left = `${(meeting.lane / laneEnds.length) * 100}%`;
+            entry.style.width = `${100 / laneEnds.length}%`;
+            const enrollment = `${meeting.details.participants.length}/${meeting.details.max_participants} enrolled`;
+            const note = meeting.estimated ? "\nEnd time unavailable; up to 30 minutes shown." : "";
+            entry.title = `${meeting.name}\n${meeting.details.description}\n${formatSchedule(meeting.details)}\n${enrollment}\nParticipants: ${meeting.details.participants.join(", ") || "None"}${note}`;
+            entry.setAttribute("aria-label", `${entry.title}\nSelect to view the activity card.`);
+            entry.addEventListener("click", () => {
+              setView(false);
+              const card = Array.from(activitiesList.children).find(
+                (item) => item.dataset.activityName === meeting.name
+              );
+              if (card) card.focus();
+            });
+            const name = document.createElement("strong");
+            name.textContent = meeting.name;
+            const count = document.createElement("span");
+            count.textContent = enrollment;
+            entry.append(name, count);
+            column.appendChild(entry);
+          });
+        };
+        dayMeetings.forEach((meeting) => {
+          if (group.length && meeting.start >= groupEnd) {
+            renderGroup();
+            group = [];
+          }
+          group.push(meeting);
+          groupEnd = Math.max(groupEnd, meeting.end);
+        });
+        if (group.length) renderGroup();
+        body.appendChild(column);
+      });
+      grid.appendChild(body);
+      activitiesCalendar.appendChild(grid);
+
+      const help = document.createElement("p");
+      help.className = "calendar-note";
+      help.textContent = "Select an activity to view its full card and registration options.";
+      activitiesCalendar.appendChild(help);
+      if (allMeetings.some((meeting) => meeting.estimated)) {
+        const note = document.createElement("p");
+        note.className = "calendar-note";
+        note.textContent = "Activities without a valid end time are shown for up to 30 minutes.";
+        activitiesCalendar.appendChild(note);
+      }
+    }
+
+    if (unscheduled.length) {
+      const note = document.createElement("p");
+      note.className = "calendar-note";
+      note.textContent = `Schedule unavailable for: ${unscheduled.join(", ")}. See card view for details.`;
+      activitiesCalendar.appendChild(note);
+    }
   }
 
   // Function to render a single activity card
   function renderActivityCard(name, details) {
     const activityCard = document.createElement("div");
     activityCard.className = "activity-card";
+    activityCard.dataset.activityName = name;
+    activityCard.tabIndex = -1;
 
     // Calculate spots and capacity
     const totalSpots = details.max_participants;
