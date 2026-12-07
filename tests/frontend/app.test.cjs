@@ -163,6 +163,73 @@ test("category filters change the active button and rendered cards", async (t) =
   assert.equal(names(document).length, 2);
 });
 
+test("category grouping works with day, search and category filters and can be turned off", async (t) => {
+  const data = {
+    "Art Club": { ...activities["Coding Club"], description: "Creative projects" },
+    "Soccer Club": {
+      ...activities["Soccer Club"],
+      schedule_details: { days: ["Monday"], start_time: "15:00", end_time: "17:00" },
+    },
+    "Coding Club": activities["Coding Club"],
+  };
+  const { window, document, fetch } = await setup(t, {
+    data,
+    respond: async (url) => url === "/activities?day=Monday"
+      ? { ok: true, json: async () => data }
+      : undefined,
+  });
+  const groupBy = document.querySelector("#group-by");
+  assert.equal(groupBy.value, "none");
+  assert.equal(document.querySelectorAll(".activity-group").length, 0);
+  document.querySelector('[data-day="Monday"]').click();
+  await settle();
+  assert.equal(fetch.mock.calls.at(-1).arguments[0], "/activities?day=Monday");
+  groupBy.value = "category";
+  groupBy.dispatchEvent(new window.Event("change"));
+  const groups = () => Array.from(document.querySelectorAll(".activity-group"));
+  assert.deepEqual(groups().map((group) => group.querySelector("h3").textContent),
+    ["Sports", "Arts", "Technology"]);
+  assert.deepEqual(groups().map(names), [["Soccer Club"], ["Art Club"], ["Coding Club"]]);
+
+  const search = document.querySelector("#activity-search");
+  search.value = "creative";
+  search.dispatchEvent(new window.Event("input"));
+  assert.deepEqual(groups().map((group) => group.querySelector("h3").textContent), ["Arts"]);
+  search.value = "nothing matches";
+  search.dispatchEvent(new window.Event("input"));
+  assert.equal(groups().length, 0);
+  assert.match(document.querySelector(".no-results").textContent, /No activities found/);
+  search.value = "";
+  search.dispatchEvent(new window.Event("input"));
+  document.querySelector('[data-category="sports"]').click();
+  assert.deepEqual(groups().map(names), [["Soccer Club"]]);
+  document.querySelector('[data-category="all"]').click();
+  groupBy.value = "none";
+  groupBy.dispatchEvent(new window.Event("change"));
+  assert.equal(groups().length, 0);
+  assert.deepEqual(names(document), ["Art Club", "Soccer Club", "Coding Club"]);
+});
+
+test("grouped cards retain registration controls after activities refresh", async (t) => {
+  const { window, document } = await setup(t, {
+    storage: { currentUser: JSON.stringify(teacher) },
+  });
+  const groupBy = document.querySelector("#group-by");
+  groupBy.value = "category";
+  groupBy.dispatchEvent(new window.Event("change"));
+  document.querySelector('[data-time="weekend"]').click();
+  await settle();
+  assert.deepEqual(names(document), ["Soccer Club"]);
+  assert.equal(document.querySelector(".activity-group h3").textContent, "Sports");
+  assert.equal(document.querySelector(".register-button").disabled, true);
+  document.querySelector('[data-time=""]').click();
+  await settle();
+  const codingCard = Array.from(document.querySelectorAll(".activity-card"))
+    .find((card) => card.querySelector("h4").textContent === "Coding Club");
+  codingCard.querySelector(".register-button").click();
+  assert.equal(document.querySelector("#activity").value, "Coding Club");
+});
+
 test("day and time controls send encoded API filters", async (t) => {
   const { document, fetch } = await setup(t);
   document.querySelector('[data-day="Monday"]').click();
