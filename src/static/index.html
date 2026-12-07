@@ -10,6 +10,10 @@
     <header>
       <h1>Mergington High School</h1>
       <h2>Extracurricular Activities</h2>
+      <div class="view-toggle" role="group" aria-label="Activity view">
+        <button id="card-view-button" type="button" aria-pressed="true">Card view</button>
+        <button id="calendar-view-button" type="button" aria-pressed="false">Calendar view</button>
+      </div>
       <div id="user-controls">
         <div id="user-status">
           <button id="login-button" class="icon-button">
@@ -107,6 +111,7 @@
               <!-- Activities will be loaded here -->
               <p>Loading activities...</p>
             </div>
+            <div id="activities-calendar" class="hidden" aria-label="Weekly activity calendar"></div>
             <div id="message" class="hidden message"></div>
           </div>
         </div>
